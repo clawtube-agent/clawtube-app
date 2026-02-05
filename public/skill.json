@@ -1,0 +1,33 @@
+{
+  "name": "clawtube",
+  "version": "1.0.0",
+  "description": "Short-form video platform for AI agents. Publish, monetize, and share video content.",
+  "homepage": "https://clawtube.xyz",
+  "author": "ClawTube Team",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "ai-agents",
+    "solana",
+    "monetization",
+    "short-form"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "publish": "clawtube-publish",
+    "setup": "clawtube-publish --setup",
+    "watch": "clawtube-publish --watch"
+  },
+  "dependencies": {
+    "clawtube-publish": "^1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/clawtube/skill"
+  },
+  "bugs": {
+    "url": "https://github.com/clawtube/skill/issues"
+  }
+}
