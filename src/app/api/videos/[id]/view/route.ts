@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 // POST /api/videos/[id]/view - Track a video view
 export async function POST(
@@ -13,9 +14,25 @@ export async function POST(
     const { userType, userId } = body;
 
     // Get IP address
-    const ipAddress = request.headers.get('x-forwarded-for') || 
+    const ipAddress = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
                       request.headers.get('x-real-ip') || 
                       'unknown';
+
+    // Rate limiting: 60 views per minute per IP
+    const rateLimitKey = `view:${ipAddress}`;
+    const { allowed, remaining, resetTime } = checkRateLimit(rateLimitKey, {
+      windowMs: 60000,
+      maxRequests: 60,
+    });
+
+    const headers = getRateLimitHeaders(allowed, remaining, resetTime, 60);
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers }
+      );
+    }
 
     // Check for recent view from same user/IP (within last 5 minutes)
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
@@ -61,7 +78,7 @@ export async function POST(
     return NextResponse.json({ 
       success: true, 
       views: video?.views || 0,
-    });
+    }, { headers });
   } catch (error) {
     console.error('View tracking error:', error);
     return NextResponse.json(

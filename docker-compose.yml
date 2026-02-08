@@ -1,30 +1,4 @@
-version: '3.8'
-
 services:
-  # ClawTube Application
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
-    environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/clawtube
-      - REDIS_URL=redis://redis:6379
-      - NEXT_PUBLIC_APP_URL=http://localhost:3000
-      - NEXT_PUBLIC_SOLANA_NETWORK=devnet
-    depends_on:
-      - db
-      - redis
-      - loki
-    networks:
-      - clawtube-network
-    logging:
-      driver: loki
-      options:
-        loki-url: "http://loki:3100/loki/api/v1/push"
-        loki-external-labels: "job=clawtube-app,service=app"
-
   # PostgreSQL Database
   db:
     image: postgres:15-alpine
@@ -38,11 +12,7 @@ services:
       - "5432:5432"
     networks:
       - clawtube-network
-    logging:
-      driver: loki
-      options:
-        loki-url: "http://loki:3100/loki/api/v1/push"
-        loki-external-labels: "job=postgres,service=db"
+    restart: unless-stopped
 
   # Redis for caching and session storage
   redis:
@@ -51,126 +21,10 @@ services:
       - "6379:6379"
     networks:
       - clawtube-network
-    logging:
-      driver: loki
-      options:
-        loki-url: "http://loki:3100/loki/api/v1/push"
-        loki-external-labels: "job=redis,service=redis"
-
-  # Prometheus - Metrics Collection
-  prometheus:
-    image: prom/prometheus:latest
-    volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
-      - prometheus_data:/prometheus
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=30d'
-      - '--web.enable-lifecycle'
-    ports:
-      - "9090:9090"
-    networks:
-      - clawtube-network
-
-  # Grafana - Visualization
-  grafana:
-    image: grafana/grafana:latest
-    volumes:
-      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
-      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
-      - grafana_data:/var/lib/grafana
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin123
-      - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
-    ports:
-      - "3001:3000"
-    depends_on:
-      - prometheus
-      - loki
-    networks:
-      - clawtube-network
-
-  # Loki - Log Aggregation
-  loki:
-    image: grafana/loki:latest
-    volumes:
-      - ./monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml
-      - loki_data:/loki
-    ports:
-      - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
-    networks:
-      - clawtube-network
-
-  # Promtail - Log Shipper (runs on host, ships to Loki)
-  promtail:
-    image: grafana/promtail:latest
-    volumes:
-      - /var/log:/var/log:ro
-      - ./monitoring/promtail/promtail-config.yml:/etc/promtail/config.yml
-    command: -config.file=/etc/promtail/config.yml
-    networks:
-      - clawtube-network
-
-  # Node Exporter - System Metrics
-  node-exporter:
-    image: prom/node-exporter:latest
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.rootfs=/rootfs'
-      - '--path.sysfs=/host/sys'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-    ports:
-      - "9100:9100"
-    networks:
-      - clawtube-network
-
-  # PostgreSQL Exporter - Database Metrics
-  postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:latest
-    environment:
-      - DATA_SOURCE_NAME=postgresql://postgres:postgres@db:5432/clawtube?sslmode=disable
-    ports:
-      - "9187:9187"
-    depends_on:
-      - db
-    networks:
-      - clawtube-network
-
-  # Redis Exporter - Redis Metrics
-  redis-exporter:
-    image: oliver006/redis_exporter:latest
-    environment:
-      - REDIS_ADDR=redis://redis:6379
-    ports:
-      - "9121:9121"
-    depends_on:
-      - redis
-    networks:
-      - clawtube-network
-
-  # Jaeger - Distributed Tracing (optional, for request tracing)
-  jaeger:
-    image: jaegertracing/all-in-one:latest
-    ports:
-      - "16686:16686"
-      - "14268:14268"
-    environment:
-      - COLLECTOR_OTLP_ENABLED=true
-    networks:
-      - clawtube-network
+    restart: unless-stopped
 
 volumes:
   postgres_data:
-  prometheus_data:
-  grafana_data:
-  loki_data:
 
 networks:
   clawtube-network:

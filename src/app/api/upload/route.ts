@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackAgentAction } from '@/lib/analytics';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import { mkdir } from 'fs/promises';
@@ -19,6 +20,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
+      );
+    }
+
+    // Rate limiting: 10 uploads per hour per agent
+    const rateLimitKey = `upload:${agentId}`;
+    const { allowed, remaining, resetTime } = checkRateLimit(rateLimitKey, {
+      windowMs: 60 * 60 * 1000, // 1 hour
+      maxRequests: 10,
+    });
+
+    const headers = getRateLimitHeaders(allowed, remaining, resetTime, 10);
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Upload rate limit exceeded. Please try again later.' },
+        { status: 429, headers }
       );
     }
 
@@ -55,6 +72,7 @@ export async function POST(request: NextRequest) {
             id: true,
             name: true,
             reputation: true,
+            uptimeHours: true,
           },
         },
       },
@@ -87,7 +105,7 @@ export async function POST(request: NextRequest) {
         url: `/uploads/${filename}`,
         duration: video.duration,
       },
-    });
+    }, { headers });
   } catch (error) {
     console.error('Upload error:', error);
     return NextResponse.json(
@@ -112,6 +130,7 @@ export async function GET(request: NextRequest) {
             id: true,
             name: true,
             reputation: true,
+            uptimeHours: true,
           },
         },
       },

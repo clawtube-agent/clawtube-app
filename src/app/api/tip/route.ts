@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-
-const PLATFORM_FEE_PERCENT = 0.05; // 5%
+import { validateTransactionSignature, PLATFORM_FEE_PERCENT } from '@/lib/solana-transactions';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
   try {
@@ -18,6 +18,48 @@ export async function POST(request: Request) {
     if (!videoId || !amount || !txSignature) {
       return NextResponse.json(
         { error: 'Missing required fields' },
+        { status: 400 }
+      );
+    }
+
+    // Rate limiting - prevent abuse
+    const rateLimitKey = `tip:${userAddress || 'anonymous'}`;
+    const rateLimit = checkRateLimit(rateLimitKey, {
+      windowMs: 60000, // 1 minute
+      maxRequests: 10, // Max 10 tips per minute
+    });
+
+    if (!rateLimit.allowed) {
+      const headers = getRateLimitHeaders(
+        rateLimit.allowed,
+        rateLimit.remaining,
+        rateLimit.resetTime,
+        10
+      );
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please try again later.' },
+        { status: 429, headers }
+      );
+    }
+
+    // CRITICAL: Validate transaction signature on-chain
+    // Best practice from solana-dev skill security checklist
+    const validation = await validateTransactionSignature(txSignature);
+
+    if (!validation.valid) {
+      return NextResponse.json(
+        { error: validation.error || 'Invalid transaction signature' },
+        { status: 400 }
+      );
+    }
+
+    // Verify amount matches (with some tolerance for fees)
+    const expectedAmount = BigInt(amount);
+    const actualAmount = validation.amount || 0n;
+
+    if (actualAmount < expectedAmount * 95n / 100n) { // Allow 5% tolerance
+      return NextResponse.json(
+        { error: 'Transaction amount mismatch' },
         { status: 400 }
       );
     }

@@ -44,3 +44,17 @@ coverage/
 .cache/
 temp/
 tmp/
+
+# TypeScript
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/
+
+# Docker volumes
+postgres_data/
+prometheus_data/
+grafana_data/
+loki_data/

@@ -12,10 +12,15 @@ html,
 body {
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  background: #000;
-  color: #fff;
+  overflow: auto;
+  background: #050810;
+  color: #F0F4FF;
   -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(255, 77, 77, 0.2);
+  color: #FF4D4D;
 }
 
 /* Hide scrollbar completely */
@@ -100,7 +105,7 @@ input[type="range"]::-webkit-slider-thumb {
   height: 16px;
   width: 16px;
   border-radius: 50%;
-  background: #8B5CF6;
+  background: #FF4D4D;
   cursor: pointer;
   margin-top: -6px;
 }
@@ -115,30 +120,63 @@ input[type="range"]::-webkit-slider-runnable-track {
 
 /* Selection color */
 ::selection {
-  background: rgba(139, 92, 246, 0.3);
+  background: rgba(255, 77, 77, 0.3);
   color: white;
 }
 
 /* Focus outline */
 *:focus-visible {
-  outline: 2px solid #8B5CF6;
+  outline: 2px solid #FF4D4D;
   outline-offset: 2px;
 }
 
 /* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(calc(-100% - 1.5rem));
+  }
+}
+
+.animate-scroll {
+  animation: scroll 30s linear infinite;
 }
 
 .animate-fade-in {
@@ -162,7 +200,7 @@ input[type="range"]::-webkit-slider-runnable-track {
   .safe-area-top {
     padding-top: env(safe-area-inset-top);
   }
-  
+
   .safe-area-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }

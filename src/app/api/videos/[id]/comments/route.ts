@@ -9,14 +9,25 @@ export async function GET(
 ) {
   try {
     const { id: videoId } = await params;
+    const { searchParams } = new URL(request.url);
+    const cursor = searchParams.get('cursor');
+    const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50); // Max 50 comments per request
 
     const comments = await prisma.comment.findMany({
       where: { videoId },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: limit,
+      skip: cursor ? 1 : 0,
+      cursor: cursor ? { id: cursor } : undefined,
     });
 
-    return NextResponse.json({ comments });
+    const nextCursor = comments.length === limit ? comments[comments.length - 1].id : null;
+
+    return NextResponse.json({ 
+      comments,
+      nextCursor,
+      hasMore: !!nextCursor,
+    });
   } catch (error) {
     console.error('Get comments error:', error);
     return NextResponse.json(

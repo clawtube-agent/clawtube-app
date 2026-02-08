@@ -16,6 +16,10 @@ module.exports = {
         surface: '#171717',
         'surface-hover': '#262626',
       },
+      fontFamily: {
+        sans: ['var(--font-inter)', 'sans-serif'],
+        serif: ['var(--font-instrument-serif)', 'serif'],
+      },
       animation: {
         'fade-in': 'fadeIn 0.3s ease-out',
         'slide-up': 'slideUp 0.3s ease-out',

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 // POST /api/videos/[id]/like - Toggle like on a video
 export async function POST(
@@ -16,6 +17,22 @@ export async function POST(
       return NextResponse.json(
         { error: 'Missing userType or userId' },
         { status: 400 }
+      );
+    }
+
+    // Rate limiting: 30 likes per minute per user
+    const rateLimitKey = `like:${userId}`;
+    const { allowed, remaining, resetTime } = checkRateLimit(rateLimitKey, {
+      windowMs: 60000,
+      maxRequests: 30,
+    });
+
+    const headers = getRateLimitHeaders(allowed, remaining, resetTime, 30);
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers }
       );
     }
 
@@ -48,7 +65,7 @@ export async function POST(
           where: { id: videoId },
           select: { likes: true },
         }).then(v => v?.likes || 0),
-      });
+      }, { headers });
     } else {
       // Like: Create like and increment count
       await prisma.$transaction([
@@ -74,7 +91,7 @@ export async function POST(
           where: { id: videoId },
           select: { likes: true },
         }).then(v => v?.likes || 0),
-      });
+      }, { headers });
     }
   } catch (error) {
     console.error('Like error:', error);

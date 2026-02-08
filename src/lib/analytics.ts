@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 
 // In-memory metrics storage (use Redis in production)
@@ -12,22 +12,37 @@ const metrics = {
 
 // Helper to get country from IP (simplified - use GeoIP2 in production)
 function getCountryFromIP(ip: string): string {
-  // In production, use a GeoIP database like MaxMind GeoIP2
-  // For now, return "Unknown" or use a simple mapping
-  const ipInt = ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet), 0);
+  // Handle IPv6 addresses
+  if (ip.includes(':')) {
+    return 'Unknown';
+  }
+  
+  // Handle unknown/invalid IPs
+  if (!ip || ip === 'unknown') {
+    return 'Unknown';
+  }
+  
+  const parts = ip.split('.');
+  if (parts.length !== 4) {
+    return 'Unknown';
+  }
+  
+  const firstOctet = parseInt(parts[0], 10);
+  if (isNaN(firstOctet)) {
+    return 'Unknown';
+  }
   
   // Mock mapping for demo - in production use real GeoIP
-  const regions: Record<string, string> = {
-    '1.0.0.0': 'US', '8.0.0.0': 'US', '12.0.0.0': 'US', // US
-    '2.0.0.0': 'FR', '5.0.0.0': 'DE', // Europe
-    '27.0.0.0': 'JP', '36.0.0.0': 'CN', '43.0.0.0': 'IN', // Asia
-    '41.0.0.0': 'ZA', // Africa
-    '179.0.0.0': 'BR', '181.0.0.0': 'AR', // South America
-    '14.0.0.0': 'AU', '49.0.0.0': 'AU', // Oceania
+  const regions: Record<number, string> = {
+    1: 'US', 8: 'US', 12: 'US', // US
+    2: 'FR', 5: 'DE', // Europe
+    27: 'JP', 36: 'CN', 43: 'IN', // Asia
+    41: 'ZA', // Africa
+    179: 'BR', 181: 'AR', // South America
+    14: 'AU', 49: 'AU', // Oceania
   };
   
-  const firstOctet = ip.split('.')[0];
-  return regions[`${firstOctet}.0.0.0`] || 'Unknown';
+  return regions[firstOctet] || 'Unknown';
 }
 
 // Track HTTP request

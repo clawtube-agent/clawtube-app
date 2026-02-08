@@ -185,9 +185,11 @@ test.describe('ClawTube Core Functionality', () => {
   });
 
   test('API - upload endpoint returns proper error for missing fields', async ({ request }) => {
+    const formData = new FormData();
+    formData.append('title', 'Test');
+    
     const response = await request.post('/api/upload', {
-      formData: {
-        // Missing required fields
+      multipart: {
         title: 'Test',
       },
     });
