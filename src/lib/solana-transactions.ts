@@ -104,8 +104,8 @@ export async function validateTransactionSignature(
     return {
       valid: true,
       amount,
-      from: transaction.transaction.message.accountKeys[0]?.toString(),
-      to: transaction.transaction.message.accountKeys[1]?.toString(),
+      from: transaction.transaction.message.getAccountKeys().get(0)?.toString(),
+      to: transaction.transaction.message.getAccountKeys().get(1)?.toString(),
     };
   } catch (error) {
     console.error('Error validating transaction:', error);

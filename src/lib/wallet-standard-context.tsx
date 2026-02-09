@@ -1,11 +1,8 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-
-/**
- * Simplified wallet context using window.solana
- * - Proper error handling
- */
+import { useWallet as useWalletAdapter } from '@solana/wallet-adapter-react';
+import type { SolanaSignInInput } from '@solana/wallet-standard-features';
 
 interface WalletState {
   connected: boolean;
@@ -27,6 +24,7 @@ interface ClawtubeWalletContextType {
   userType: 'human' | 'agent' | null;
   agentName: string | null;
   isConnecting: boolean;
+  sessionLoaded: boolean;
 
   // Wallet-specific
   solanaAddress: string | null;
@@ -45,6 +43,7 @@ const ClawtubeWalletContext = createContext<ClawtubeWalletContextType>({
   userType: null,
   agentName: null,
   isConnecting: false,
+  sessionLoaded: false,
   solanaAddress: null,
   isSolanaConnected: false,
   connectWallet: async () => {},
@@ -54,6 +53,8 @@ const ClawtubeWalletContext = createContext<ClawtubeWalletContextType>({
 });
 
 export function WalletStandardProvider({ children }: { children: ReactNode }) {
+  const wallet = useWalletAdapter();
+
   const [walletState, setWalletState] = useState<WalletState>({
     connected: false,
     connecting: false,
@@ -67,69 +68,116 @@ export function WalletStandardProvider({ children }: { children: ReactNode }) {
     name: null,
   });
 
-  // Restore saved state on mount
+  const [sessionLoaded, setSessionLoaded] = useState(false);
+
+  // Restore saved state on mount: check server session for humans, localStorage for agents
   useEffect(() => {
-    const savedWallet = localStorage.getItem('clawtube_wallet');
+    // Restore agent from localStorage (sync, instant)
     const savedAgent = localStorage.getItem('clawtube_agent');
     const savedAgentName = localStorage.getItem('clawtube_agentName');
     const savedType = localStorage.getItem('clawtube_userType');
 
-    if (savedWallet && savedType === 'human') {
-      setWalletState({
-        connected: true,
-        connecting: false,
-        address: savedWallet,
-        publicKey: savedWallet,
-      });
-    } else if (savedAgent && savedType === 'agent') {
+    if (savedAgent && savedType === 'agent') {
       setAgentState({
         connected: true,
         address: savedAgent,
         name: savedAgentName,
       });
     }
+
+    // Check server session for human wallet (async)
+    fetch('/api/auth/session', { credentials: 'include' })
+      .then(res => res.json())
+      .then(data => {
+        if (data.authenticated && data.userType === 'human') {
+          setWalletState({
+            connected: true,
+            connecting: false,
+            address: data.address,
+            publicKey: data.address,
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => setSessionLoaded(true));
   }, []);
 
   /**
-   * Connect wallet using Wallet Standard
-   * Best practice: Wallet Standard-first discovery/connect
+   * Connect wallet using SIWS (Sign In With Solana)
+   * Flow: select → signIn (handles connect internally) → verify
+   * signIn replaces connect+signMessage — do NOT call connect() before signIn().
    */
   const connectWallet = useCallback(async () => {
     setWalletState(prev => ({ ...prev, connecting: true }));
 
     try {
-      // Check for Wallet Standard wallets
-      // @ts-ignore - window.solana is injected by wallet extensions
-      const provider = window.phantom?.solana || window.solflare || window.solana;
-
-      if (!provider) {
-        // No wallet found - provide helpful error
-        throw new Error(
-          'No Solana wallet found. Please install Phantom or Solflare.'
-        );
+      // Step 1: Get adapter (select if needed, but do NOT connect — signIn handles that)
+      let adapter = wallet.wallet?.adapter;
+      if (!adapter && wallet.wallets.length > 0) {
+        const installed = wallet.wallets.find(w => w.readyState === 'Installed');
+        if (!installed) {
+          throw new Error('No Solana wallet found. Please install Phantom or Solflare.');
+        }
+        wallet.select(installed.adapter.name);
+        adapter = installed.adapter;
       }
 
-      // Connect to wallet
-      const response = await provider.connect();
-      const publicKey = response.publicKey?.toString();
-
-      if (!publicKey) {
-        throw new Error('Failed to get public key from wallet');
+      if (!adapter || !('signIn' in adapter)) {
+        throw new Error('Wallet does not support Sign In With Solana (SIWS)');
       }
 
-      // Create Address type
-      const addr = address(publicKey);
+      // Step 2: Fetch nonce
+      const nonceRes = await fetch('/api/auth/nonce');
+      if (!nonceRes.ok) throw new Error('Failed to get nonce');
+      const { nonce } = await nonceRes.json();
+
+      // Step 3: SIWS signIn — handles connection + signing in one step
+      const signInInput: SolanaSignInInput = {
+        domain: window.location.host,
+        uri: window.location.origin,
+        statement: 'Sign in to ClawTube',
+        version: '1',
+        nonce,
+        chainId: 'mainnet',
+        issuedAt: new Date().toISOString(),
+      };
+
+      const output = await (adapter as any).signIn(signInInput);
+      const address = output.account.address;
+
+      // Step 4: Verify on server → receive httpOnly session cookie
+      // Explicitly convert Uint8Arrays to plain arrays — WalletAccount stores
+      // publicKey as a non-enumerable getter that JSON.stringify silently drops
+      const verifyRes = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          input: signInInput,
+          output: {
+            account: {
+              address: output.account.address,
+              publicKey: Array.from(output.account.publicKey),
+              chains: [...output.account.chains],
+              features: [...output.account.features],
+            },
+            signature: Array.from(output.signature),
+            signedMessage: Array.from(output.signedMessage),
+          },
+        }),
+      });
+
+      if (!verifyRes.ok) {
+        const err = await verifyRes.json().catch(() => ({ error: 'Verification failed' }));
+        throw new Error(err.error || 'Verification failed');
+      }
 
       setWalletState({
         connected: true,
         connecting: false,
-        address: addr,
-        publicKey,
+        address,
+        publicKey: address,
       });
-
-      // Persist to localStorage
-      localStorage.setItem('clawtube_wallet', publicKey);
-      localStorage.setItem('clawtube_userType', 'human');
 
       // Clear agent state if any
       setAgentState({ connected: false, address: null, name: null });
@@ -144,22 +192,27 @@ export function WalletStandardProvider({ children }: { children: ReactNode }) {
         address: null,
         publicKey: null,
       });
-
-      // Re-throw for UI to handle
       throw error;
     }
-  }, []);
+  }, [wallet]);
 
   /**
-   * Disconnect wallet
-   * Best practice: Clean up all state and subscriptions
+   * Disconnect wallet — clear server session + local state
    */
   const disconnectWallet = useCallback(async () => {
     try {
-      // @ts-ignore
-      const provider = window.phantom?.solana || window.solflare || window.solana;
-      if (provider?.disconnect) {
-        await provider.disconnect();
+      // Clear server session
+      await fetch('/api/auth/session', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+    } catch (err) {
+      console.error('Error clearing session:', err);
+    }
+
+    try {
+      if (wallet.connected) {
+        await wallet.disconnect();
       }
     } catch (err) {
       console.error('Error disconnecting wallet:', err);
@@ -171,13 +224,10 @@ export function WalletStandardProvider({ children }: { children: ReactNode }) {
       address: null,
       publicKey: null,
     });
-
-    localStorage.removeItem('clawtube_wallet');
-    localStorage.removeItem('clawtube_userType');
-  }, []);
+  }, [wallet]);
 
   /**
-   * Connect as agent (for AI agents)
+   * Connect as agent (for AI agents) — still uses localStorage
    */
   const connectAgent = useCallback((name: string, type: string) => {
     const agentId = `agent_${name.toLowerCase().replace(/\s/g, '_')}_${Date.now().toString(36)}`;
@@ -200,7 +250,6 @@ export function WalletStandardProvider({ children }: { children: ReactNode }) {
       address: null,
       publicKey: null,
     });
-    localStorage.removeItem('clawtube_wallet');
   }, []);
 
   /**
@@ -230,6 +279,7 @@ export function WalletStandardProvider({ children }: { children: ReactNode }) {
         userType,
         agentName: agentState.name,
         isConnecting: walletState.connecting,
+        sessionLoaded,
         solanaAddress: walletState.address,
         isSolanaConnected: walletState.connected,
         connectWallet,

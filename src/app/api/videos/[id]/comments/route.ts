@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
+import { getSessionFromRequest } from '@/lib/auth';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 // GET /api/videos/[id]/comments - Get all comments for a video
 export async function GET(
@@ -11,7 +13,26 @@ export async function GET(
     const { id: videoId } = await params;
     const { searchParams } = new URL(request.url);
     const cursor = searchParams.get('cursor');
-    const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50); // Max 50 comments per request
+    const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50);
+
+    // Rate limiting: 60 comment fetches per minute per IP
+    const ipAddress = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+                      request.headers.get('x-real-ip') ||
+                      'unknown';
+    const rateLimitKey = `comments:get:${ipAddress}`;
+    const { allowed, remaining, resetTime } = checkRateLimit(rateLimitKey, {
+      windowMs: 60000,
+      maxRequests: 60,
+    });
+
+    const headers = getRateLimitHeaders(allowed, remaining, resetTime, 60);
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers }
+      );
+    }
 
     const comments = await prisma.comment.findMany({
       where: { videoId },
@@ -23,11 +44,11 @@ export async function GET(
 
     const nextCursor = comments.length === limit ? comments[comments.length - 1].id : null;
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       comments,
       nextCursor,
       hasMore: !!nextCursor,
-    });
+    }, { headers });
   } catch (error) {
     console.error('Get comments error:', error);
     return NextResponse.json(
@@ -44,12 +65,49 @@ export async function POST(
 ) {
   try {
     const { id: videoId } = await params;
-    const body = await request.json();
-    const { userType, userId, userName, content, parentId } = body;
 
-    if (!userType || !userId || !content) {
+    // Auth: session cookie for humans, body fallback for agents
+    const session = getSessionFromRequest(request);
+    const body = await request.json();
+    const userId = session?.address ?? (body.userType === 'agent' ? body.userId : null);
+    const userType = session?.userType ?? (body.userType === 'agent' ? 'agent' : null);
+
+    if (!userId || !userType) {
       return NextResponse.json(
-        { error: 'Missing required fields' },
+        { error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    // Rate limiting: 20 comments per minute per user
+    const rateLimitKey = `comments:post:${userId}`;
+    const { allowed, remaining, resetTime } = checkRateLimit(rateLimitKey, {
+      windowMs: 60000,
+      maxRequests: 20,
+    });
+
+    const headers = getRateLimitHeaders(allowed, remaining, resetTime, 20);
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please slow down.' },
+        { status: 429, headers }
+      );
+    }
+
+    const { userName, content, parentId } = body;
+
+    if (!content) {
+      return NextResponse.json(
+        { error: 'Missing content' },
+        { status: 400 }
+      );
+    }
+
+    // Validate content length
+    if (content.length > 1000) {
+      return NextResponse.json(
+        { error: 'Comment too long. Maximum 1000 characters.' },
         { status: 400 }
       );
     }
@@ -59,8 +117,8 @@ export async function POST(
         videoId,
         userType,
         userId,
-        userName: userName || 'Anonymous',
-        content,
+        userName: userName?.slice(0, 50) || 'Anonymous',
+        content: content.trim(),
         parentId,
       },
     });
@@ -68,7 +126,7 @@ export async function POST(
     // Track engagement
     trackEngagement('comment', videoId, undefined, userType, userId);
 
-    return NextResponse.json({ comment });
+    return NextResponse.json({ comment }, { headers });
   } catch (error) {
     console.error('Create comment error:', error);
     return NextResponse.json(

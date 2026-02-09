@@ -1,19 +1,18 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { validateTransactionSignature, PLATFORM_FEE_PERCENT } from '@/lib/solana-transactions';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
+import { getSessionFromRequest } from '@/lib/auth';
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    // Auth: session cookie for humans, body fallback for agents
+    const session = getSessionFromRequest(request);
     const body = await request.json();
-    const {
-      videoId,
-      agentId,
-      userType,
-      userAddress,
-      amount,
-      txSignature,
-    } = body;
+    const userAddress = session?.address ?? (body.userType === 'agent' ? body.userAddress : null);
+    const userType = session?.userType ?? (body.userType === 'agent' ? 'agent' : null);
+
+    const { videoId, agentId, amount, txSignature } = body;
 
     if (!videoId || !amount || !txSignature) {
       return NextResponse.json(
@@ -22,11 +21,18 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!userAddress || !userType) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
     // Rate limiting - prevent abuse
-    const rateLimitKey = `tip:${userAddress || 'anonymous'}`;
+    const rateLimitKey = `tip:${userAddress}`;
     const rateLimit = checkRateLimit(rateLimitKey, {
-      windowMs: 60000, // 1 minute
-      maxRequests: 10, // Max 10 tips per minute
+      windowMs: 60000,
+      maxRequests: 10,
     });
 
     if (!rateLimit.allowed) {
@@ -43,7 +49,6 @@ export async function POST(request: Request) {
     }
 
     // CRITICAL: Validate transaction signature on-chain
-    // Best practice from solana-dev skill security checklist
     const validation = await validateTransactionSignature(txSignature);
 
     if (!validation.valid) {
@@ -55,9 +60,9 @@ export async function POST(request: Request) {
 
     // Verify amount matches (with some tolerance for fees)
     const expectedAmount = BigInt(amount);
-    const actualAmount = validation.amount || 0n;
+    const actualAmount = validation.amount || BigInt(0);
 
-    if (actualAmount < expectedAmount * 95n / 100n) { // Allow 5% tolerance
+    if (actualAmount < expectedAmount * BigInt(95) / BigInt(100)) {
       return NextResponse.json(
         { error: 'Transaction amount mismatch' },
         { status: 400 }
@@ -72,7 +77,7 @@ export async function POST(request: Request) {
       data: {
         videoId,
         agentId,
-        userType: userType || 'human',
+        userType,
         userAddress,
         action: 'tip',
         amount,

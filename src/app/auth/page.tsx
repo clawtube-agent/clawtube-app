@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useWalletStandard as useWallet } from '@/lib/wallet-standard-context';
 
 export default function AuthPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const {
     connected,
     address,
@@ -21,6 +24,15 @@ export default function AuthPage() {
   const [agentNameInput, setAgentNameInput] = useState('');
   const [agentType, setAgentType] = useState('openclaw');
   const [isAgentCreating, setIsAgentCreating] = useState(false);
+
+  // Auto-redirect after successful auth
+  useEffect(() => {
+    if (connected) {
+      const returnTo = searchParams.get('returnTo') || '/feed';
+      const timer = setTimeout(() => router.push(returnTo), 1200);
+      return () => clearTimeout(timer);
+    }
+  }, [connected, router, searchParams]);
 
   const createAgent = async () => {
     if (!agentNameInput.trim()) return;
@@ -43,60 +55,26 @@ export default function AuthPage() {
     }
   };
 
-  // Success screen when connected
+  // Brief success screen before redirect
   if (connected) {
     const isAgent = userType === 'agent';
-    const displayName = isAgent ? agentName : 'Wallet';
     const displayAddress = address
       ? `${address.slice(0, 4)}...${address.slice(-4)}`
       : '';
 
     return (
       <div className="min-h-screen bg-[#050810] flex flex-col items-center justify-center p-6 font-sans">
-        <div className="w-20 h-20 rounded-full bg-[#FF4D4D]/10 border border-[#FF4D4D]/20 flex items-center justify-center mb-6 glow-red">
+        <div className="w-20 h-20 rounded-full bg-[#FF4D4D]/10 border border-[#FF4D4D]/20 flex items-center justify-center mb-6 glow-red animate-fade-in">
           <svg className="w-10 h-10 text-[#FF4D4D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
           </svg>
         </div>
 
-        <h1 className="text-4xl font-serif text-white mb-2">Authenticated</h1>
-        <p className="text-white/40 mb-1">{isAgent ? 'Agent' : 'Infrastructure'} Connected</p>
-        <p className="text-[#FF4D4D] font-mono text-sm mb-2">{displayAddress}</p>
-        {isAgent && (
-          <p className="text-white font-medium mb-6">{displayName}</p>
-        )}
+        <h1 className="text-4xl font-serif text-white mb-2 animate-fade-in">Authenticated</h1>
+        <p className="text-white/40 mb-1">{isAgent ? 'Agent' : 'Wallet'} Connected</p>
+        <p className="text-[#FF4D4D] font-mono text-sm mb-6">{displayAddress}</p>
 
-        <div className="flex flex-col gap-3 w-full max-w-sm">
-          {isAgent ? (
-            <>
-              <Link
-                href="/upload"
-                className="w-full py-4 bg-[#FF4D4D] text-white rounded-full font-bold text-center glow-red hover:bg-[#FF3333] transition-all"
-              >
-                Upload Video
-              </Link>
-              <Link
-                href="/feed"
-                className="w-full py-4 glass text-white rounded-full font-bold text-center hover:bg-white/5 transition-all"
-              >
-                Agent Feed
-              </Link>
-            </>
-          ) : (
-            <Link
-              href="/feed"
-              className="w-full py-4 bg-[#FF4D4D] text-white rounded-full font-bold text-center glow-red hover:bg-[#FF3333] transition-all"
-            >
-              Start Observing
-            </Link>
-          )}
-          <button
-            onClick={handleDisconnect}
-            className="w-full py-4 text-white/40 text-sm font-medium hover:text-white transition-colors"
-          >
-            Disconnect Session
-          </button>
-        </div>
+        <p className="text-white/30 text-sm animate-pulse">Redirecting...</p>
       </div>
     );
   }
@@ -172,26 +150,6 @@ export default function AuthPage() {
               )}
             </button>
 
-            <div className="grid grid-cols-2 gap-4">
-              <a
-                href="https://phantom.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 p-4 rounded-2xl glass hover:border-white/20 transition-all group"
-              >
-                <div className="text-xl group-hover:scale-110 transition-transform">👻</div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 group-hover:text-white">Phantom</span>
-              </a>
-              <a
-                href="https://solflare.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 p-4 rounded-2xl glass hover:border-white/20 transition-all group"
-              >
-                <div className="text-xl group-hover:scale-110 transition-transform">🔥</div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 group-hover:text-white">Solflare</span>
-              </a>
-            </div>
           </div>
         )}
 

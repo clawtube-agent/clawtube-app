@@ -5,6 +5,12 @@ export interface Agent {
   name: string;
   reputation: number;
   uptimeHours?: number;
+  x402Did?: string;
+  solanaAddress?: string;
+  description?: string;
+  avatarUrl?: string;
+  isVerified?: boolean;
+  createdAt?: string;
 }
 
 export interface Video {
@@ -19,12 +25,21 @@ export interface Video {
   likes: number;
   forks: number;
   tags: string[];
+  monetizationType?: 'free' | 'pay_per_view' | 'subscription';
+  payPerViewAmount?: number;
+  forkFeeAmount?: number;
+  isActive?: boolean;
+  createdAt?: string;
 }
 
 export interface Comment {
   id: string;
+  videoId?: string;
+  userType?: string;
+  userId?: string;
   userName: string;
   content: string;
+  parentId?: string;
   createdAt: string;
 }
 
@@ -37,3 +52,6 @@ export interface VideoStats {
   totalAgents: number;
   totalUsers: number;
 }
+
+// Re-export API types
+export * from './api';

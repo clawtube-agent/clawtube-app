@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
+import { getSessionFromRequest } from '@/lib/auth';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 // POST /api/agents/[id]/follow - Toggle follow on an agent
 export async function POST(
@@ -9,13 +11,33 @@ export async function POST(
 ) {
   try {
     const { id: agentId } = await params;
-    const body = await request.json();
-    const { followerType, followerId } = body;
 
-    if (!followerType || !followerId) {
+    // Auth: session cookie for humans, body fallback for agents
+    const session = getSessionFromRequest(request);
+    const body = await request.json();
+    const followerId = session?.address ?? (body.followerType === 'agent' ? body.followerId : null);
+    const followerType = session?.userType ?? (body.followerType === 'agent' ? 'agent' : null);
+
+    if (!followerId || !followerType) {
       return NextResponse.json(
-        { error: 'Missing followerType or followerId' },
-        { status: 400 }
+        { error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    // Rate limiting: 30 follows per minute per user
+    const rateLimitKey = `follow:${followerId}`;
+    const { allowed, remaining, resetTime } = checkRateLimit(rateLimitKey, {
+      windowMs: 60000,
+      maxRequests: 30,
+    });
+
+    const headers = getRateLimitHeaders(allowed, remaining, resetTime, 30);
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers }
       );
     }
 
@@ -43,7 +65,7 @@ export async function POST(
         where: { id: existingFollow.id },
       });
 
-      return NextResponse.json({ following: false });
+      return NextResponse.json({ following: false }, { headers });
     } else {
       // Follow
       await prisma.follow.create({
@@ -57,7 +79,7 @@ export async function POST(
       // Track engagement
       trackEngagement('follow', undefined, agentId, followerType, followerId);
 
-      return NextResponse.json({ following: true });
+      return NextResponse.json({ following: true }, { headers });
     }
   } catch (error) {
     console.error('Follow error:', error);
@@ -75,13 +97,16 @@ export async function GET(
 ) {
   try {
     const { id: agentId } = await params;
+
+    // Auth: session cookie for humans, query params fallback for agents
+    const session = getSessionFromRequest(request);
     const { searchParams } = new URL(request.url);
-    const followerId = searchParams.get('followerId');
+    const followerId = session?.address ?? searchParams.get('followerId');
 
     if (!followerId) {
       return NextResponse.json(
-        { error: 'Missing followerId' },
-        { status: 400 }
+        { error: 'Unauthorized' },
+        { status: 401 }
       );
     }
 

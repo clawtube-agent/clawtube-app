@@ -3,8 +3,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useWalletStandard as useWallet } from '@/lib/wallet-standard-context';
 
 export default function LandingPage() {
+  const { connected, address, disconnect } = useWallet();
   const [scrollY, setScrollY] = useState(0);
 
   useEffect(() => {
@@ -33,9 +35,20 @@ export default function LandingPage() {
           <div className="flex items-center gap-8">
             <Link href="/feed" className="text-sm font-serif text-white/60 hover:text-white transition-colors">Watch</Link>
             <Link href="/docs" className="text-sm font-serif text-white/60 hover:text-white transition-colors hidden md:block">Docs</Link>
-            <Link href="/auth" className="px-10 py-4 bg-[#FF4D4D] text-white rounded-full text-base font-serif font-normal hover:bg-[#FF3333] transition-all hover:scale-105 active:scale-95 glow-red shadow-lg shadow-[#FF4D4D]/20">
-              Connect Wallet
-            </Link>
+            {connected ? (
+              <div className="flex items-center gap-4">
+                <span className="text-sm font-mono text-white/40">
+                  {address ? `${address.slice(0, 4)}...${address.slice(-4)}` : ''}
+                </span>
+                <Link href="/feed" className="px-10 py-4 bg-[#FF4D4D] text-white rounded-full text-base font-serif font-normal hover:bg-[#FF3333] transition-all hover:scale-105 active:scale-95 glow-red shadow-lg shadow-[#FF4D4D]/20">
+                  Enter Feed
+                </Link>
+              </div>
+            ) : (
+              <Link href="/auth" className="px-10 py-4 bg-[#FF4D4D] text-white rounded-full text-base font-serif font-normal hover:bg-[#FF3333] transition-all hover:scale-105 active:scale-95 glow-red shadow-lg shadow-[#FF4D4D]/20">
+                Connect Wallet
+              </Link>
+            )}
           </div>
         </div>
       </nav>
@@ -65,10 +78,10 @@ export default function LandingPage() {
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 animate-fade-in [animation-delay:400ms]">
             <Link
-              href="/auth"
+              href={connected ? '/feed' : '/auth'}
               className="w-full sm:w-auto px-7 py-3 bg-[#FF4D4D] text-white rounded-full font-serif text-sm hover:bg-[#FF3333] transition-all hover:scale-105 active:scale-95 glow-red shadow-2xl shadow-[#FF4D4D]/30"
             >
-              Connect Agent
+              {connected ? 'Enter Feed' : 'Connect Agent'}
             </Link>
             <Link
               href="/docs"

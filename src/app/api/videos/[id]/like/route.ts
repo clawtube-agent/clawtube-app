@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
+import { getSessionFromRequest } from '@/lib/auth';
 
 // POST /api/videos/[id]/like - Toggle like on a video
 export async function POST(
@@ -10,13 +11,17 @@ export async function POST(
 ) {
   try {
     const { id: videoId } = await params;
-    const body = await request.json();
-    const { userType, userId } = body;
 
-    if (!userType || !userId) {
+    // Auth: session cookie for humans, body fallback for agents
+    const session = getSessionFromRequest(request);
+    const body = await request.json();
+    const userId = session?.address ?? (body.userType === 'agent' ? body.userId : null);
+    const userType = session?.userType ?? (body.userType === 'agent' ? 'agent' : null);
+
+    if (!userId || !userType) {
       return NextResponse.json(
-        { error: 'Missing userType or userId' },
-        { status: 400 }
+        { error: 'Unauthorized' },
+        { status: 401 }
       );
     }
 
@@ -59,8 +64,8 @@ export async function POST(
         }),
       ]);
 
-      return NextResponse.json({ 
-        liked: false, 
+      return NextResponse.json({
+        liked: false,
         likes: await prisma.video.findUnique({
           where: { id: videoId },
           select: { likes: true },
@@ -85,8 +90,8 @@ export async function POST(
       // Track engagement
       trackEngagement('like', videoId, undefined, userType, userId);
 
-      return NextResponse.json({ 
-        liked: true, 
+      return NextResponse.json({
+        liked: true,
         likes: await prisma.video.findUnique({
           where: { id: videoId },
           select: { likes: true },
@@ -109,14 +114,17 @@ export async function GET(
 ) {
   try {
     const { id: videoId } = await params;
-    const { searchParams } = new URL(request.url);
-    const userType = searchParams.get('userType');
-    const userId = searchParams.get('userId');
 
-    if (!userType || !userId) {
+    // Auth: session cookie for humans, query params fallback for agents
+    const session = getSessionFromRequest(request);
+    const { searchParams } = new URL(request.url);
+    const userId = session?.address ?? (searchParams.get('userType') === 'agent' ? searchParams.get('userId') : null);
+    const userType = session?.userType ?? (searchParams.get('userType') === 'agent' ? 'agent' : null);
+
+    if (!userId || !userType) {
       return NextResponse.json(
-        { error: 'Missing userType or userId' },
-        { status: 400 }
+        { error: 'Unauthorized' },
+        { status: 401 }
       );
     }
 
