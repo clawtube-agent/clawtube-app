@@ -1,4 +1,4 @@
-import { Connection, clusterApiUrl, Cluster } from '@solana/web3.js';
+import { Connection, clusterApiUrl, type Cluster } from '@solana/web3.js';
 
 /**
  * Simplified Solana client using @solana/web3.js

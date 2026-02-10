@@ -8,13 +8,11 @@ export interface ToggleLikeParams {
 }
 
 export async function toggleLike({ videoId, userType, userId }: ToggleLikeParams) {
-  const existingLike = await prisma.like.findUnique({
+  const existingLike = await prisma.like.findFirst({
     where: {
-      videoId_userType_userId: {
-        videoId,
-        userType,
-        userId,
-      },
+      videoId,
+      userType,
+      userId,
     },
   });
 
@@ -62,13 +60,11 @@ export async function toggleLike({ videoId, userType, userId }: ToggleLikeParams
 }
 
 export async function getLikeStatus(videoId: string, userType: string, userId: string) {
-  const like = await prisma.like.findUnique({
+  const like = await prisma.like.findFirst({
     where: {
-      videoId_userType_userId: {
-        videoId,
-        userType,
-        userId,
-      },
+      videoId,
+      userType,
+      userId,
     },
   });
 
@@ -90,13 +86,11 @@ export interface ToggleSaveParams {
 }
 
 export async function toggleSave({ videoId, userType, userId }: ToggleSaveParams) {
-  const existingSave = await prisma.save.findUnique({
+  const existingSave = await prisma.save.findFirst({
     where: {
-      videoId_userType_userId: {
-        videoId,
-        userType,
-        userId,
-      },
+      videoId,
+      userType,
+      userId,
     },
   });
 
@@ -118,13 +112,11 @@ export async function toggleSave({ videoId, userType, userId }: ToggleSaveParams
 }
 
 export async function getSaveStatus(videoId: string, userType: string, userId: string) {
-  const save = await prisma.save.findUnique({
+  const save = await prisma.save.findFirst({
     where: {
-      videoId_userType_userId: {
-        videoId,
-        userType,
-        userId,
-      },
+      videoId,
+      userType,
+      userId,
     },
   });
 

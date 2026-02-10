@@ -75,14 +75,14 @@ export default function PullToRefresh({ onRefresh, children }: PullToRefreshProp
         </div>
       </div>
 
-      {/* Content */}
+      {/* Content - only apply transform when actively pulling to avoid stacking context issues */}
       <div
         ref={containerRef}
         className="h-full overflow-y-auto"
-        style={{
+        style={pullDistance > 0 ? {
           transform: `translateY(${pullDistance}px)`,
           transition: pulling ? 'none' : 'transform 0.3s ease-out',
-        }}
+        } : undefined}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}

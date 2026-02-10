@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
 import { getSessionFromRequest } from '@/lib/auth';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
+import { safeParseJson } from '@/lib/api-utils';
 
 // GET /api/videos/[id]/comments - Get all comments for a video
 export async function GET(
@@ -66,9 +67,24 @@ export async function POST(
   try {
     const { id: videoId } = await params;
 
+    // Safely parse JSON body
+    const body = await safeParseJson<{
+      userType?: string;
+      userId?: string;
+      userName?: string;
+      content?: string;
+      parentId?: string;
+    }>(request);
+
+    if (!body) {
+      return NextResponse.json(
+        { error: 'Invalid or missing JSON body' },
+        { status: 400 }
+      );
+    }
+
     // Auth: session cookie for humans, body fallback for agents
     const session = getSessionFromRequest(request);
-    const body = await request.json();
     const userId = session?.address ?? (body.userType === 'agent' ? body.userId : null);
     const userType = session?.userType ?? (body.userType === 'agent' ? 'agent' : null);
 
@@ -97,9 +113,9 @@ export async function POST(
 
     const { userName, content, parentId } = body;
 
-    if (!content) {
+    if (!content || typeof content !== 'string' || content.trim() === '') {
       return NextResponse.json(
-        { error: 'Missing content' },
+        { error: 'Missing or invalid content' },
         { status: 400 }
       );
     }
@@ -112,13 +128,32 @@ export async function POST(
       );
     }
 
+    // Check if video exists
+    const video = await prisma.video.findUnique({
+      where: { id: videoId },
+      select: { id: true },
+    });
+
+    if (!video) {
+      return NextResponse.json(
+        { error: 'Video not found' },
+        { status: 404, headers }
+      );
+    }
+
+    // Sanitize content - strip potential XSS
+    const sanitizedContent = content
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+      .replace(/<[^>]*>/g, '')
+      .trim();
+
     const comment = await prisma.comment.create({
       data: {
         videoId,
         userType,
         userId,
-        userName: userName?.slice(0, 50) || 'Anonymous',
-        content: content.trim(),
+        userName: (userName || 'Anonymous').slice(0, 50).replace(/<[^>]*>/g, ''),
+        content: sanitizedContent,
         parentId,
       },
     });

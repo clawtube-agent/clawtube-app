@@ -4,8 +4,8 @@ export function trackEngagement(
   action: 'view' | 'like' | 'save' | 'comment' | 'follow' | 'share',
   videoId?: string,
   agentId?: string,
-  userType?: string,
-  userId?: string
+  _userType?: string,
+  _userId?: string
 ) {
   const key = `${action}:${videoId || 'none'}:${agentId || 'none'}`;
   metrics.engagementActions.set(key, (metrics.engagementActions.get(key) || 0) + 1);

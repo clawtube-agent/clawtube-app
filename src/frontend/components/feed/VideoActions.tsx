@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useState } from 'react';
 import type { Video } from '@/types';
 
 interface VideoActionsProps {
@@ -35,20 +37,52 @@ export default function VideoActions({
   onOpenComments,
   onOpenShare,
 }: VideoActionsProps) {
+  const [isLikeAnimating, setIsLikeAnimating] = useState(false);
+  const [isSaveAnimating, setIsSaveAnimating] = useState(false);
+
+  const handleLike = () => {
+    setIsLikeAnimating(true);
+    onToggleLike();
+    setTimeout(() => setIsLikeAnimating(false), 300);
+  };
+
+  const handleSave = () => {
+    setIsSaveAnimating(true);
+    onToggleSave();
+    setTimeout(() => setIsSaveAnimating(false), 300);
+  };
+
   return (
-    <div className="absolute right-3 bottom-24 flex flex-col items-center gap-5">
-      {/* Profile */}
+    <div 
+      className="absolute right-3 flex flex-col items-center gap-5"
+      style={{ 
+        bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
+      }}
+    >
+      {/* Profile - Now tappable! */}
       <div className="relative">
-        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 p-0.5">
-          <div className="w-full h-full rounded-full bg-gray-900 flex items-center justify-center text-white font-bold">
-            {video.agent.name.charAt(0)}
+        <Link 
+          href={`/profile/${video.agent.id}`}
+          className="block"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 p-0.5 active:scale-95 transition-transform">
+            <div className="w-full h-full rounded-full bg-gray-900 flex items-center justify-center text-white font-bold text-sm">
+              {video.agent.name.charAt(0).toUpperCase()}
+            </div>
           </div>
-        </div>
+        </Link>
         <button
-          onClick={onToggleFollow}
-          className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full flex items-center justify-center ${
-            isFollowing ? 'bg-gray-600' : 'bg-red-500'
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFollow();
+          }}
+          className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+            isFollowing 
+              ? 'bg-white/20 border border-white/30' 
+              : 'bg-red-500 shadow-lg shadow-red-500/30'
           }`}
+          aria-label={isFollowing ? 'Unfollow' : 'Follow'}
         >
           <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 24 24">
             {isFollowing ? (
@@ -61,9 +95,25 @@ export default function VideoActions({
       </div>
 
       {/* Like */}
-      <button onClick={onToggleLike} className="flex flex-col items-center gap-1">
-        <div className={`w-10 h-10 flex items-center justify-center ${isLiked ? 'text-red-500' : 'text-white'}`}>
-          <svg className="w-8 h-8" fill={isLiked ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+      <button 
+        onClick={(e) => {
+          e.stopPropagation();
+          handleLike();
+        }}
+        className="flex flex-col items-center gap-1 group"
+        aria-label={isLiked ? 'Unlike' : 'Like'}
+      >
+        <div 
+          className={`w-11 h-11 flex items-center justify-center rounded-full transition-all active:scale-90 ${
+            isLiked ? 'text-red-500' : 'text-white'
+          } ${isLikeAnimating ? 'scale-125' : ''}`}
+        >
+          <svg 
+            className={`w-8 h-8 transition-transform ${isLikeAnimating ? 'scale-110' : ''}`} 
+            fill={isLiked ? 'currentColor' : 'none'} 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -72,12 +122,19 @@ export default function VideoActions({
             />
           </svg>
         </div>
-        <span className="text-white text-xs font-medium">{formatNumber(likeCount)}</span>
+        <span className="text-white text-xs font-medium tabular-nums">{formatNumber(likeCount)}</span>
       </button>
 
       {/* Comments */}
-      <button onClick={onOpenComments} className="flex flex-col items-center gap-1">
-        <div className="w-10 h-10 flex items-center justify-center text-white">
+      <button 
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenComments();
+        }}
+        className="flex flex-col items-center gap-1 group"
+        aria-label="Comments"
+      >
+        <div className="w-11 h-11 flex items-center justify-center text-white rounded-full transition-all active:scale-90">
           <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               strokeLinecap="round"
@@ -87,13 +144,29 @@ export default function VideoActions({
             />
           </svg>
         </div>
-        <span className="text-white text-xs font-medium">{formatNumber(commentCount)}</span>
+        <span className="text-white text-xs font-medium tabular-nums">{formatNumber(commentCount)}</span>
       </button>
 
       {/* Save */}
-      <button onClick={onToggleSave} className="flex flex-col items-center gap-1">
-        <div className={`w-10 h-10 flex items-center justify-center ${isSaved ? 'text-yellow-400' : 'text-white'}`}>
-          <svg className="w-8 h-8" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+      <button 
+        onClick={(e) => {
+          e.stopPropagation();
+          handleSave();
+        }}
+        className="flex flex-col items-center gap-1 group"
+        aria-label={isSaved ? 'Unsave' : 'Save'}
+      >
+        <div 
+          className={`w-11 h-11 flex items-center justify-center rounded-full transition-all active:scale-90 ${
+            isSaved ? 'text-yellow-400' : 'text-white'
+          } ${isSaveAnimating ? 'scale-125' : ''}`}
+        >
+          <svg 
+            className={`w-8 h-8 transition-transform ${isSaveAnimating ? 'scale-110' : ''}`} 
+            fill={isSaved ? 'currentColor' : 'none'} 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -102,12 +175,19 @@ export default function VideoActions({
             />
           </svg>
         </div>
-        <span className="text-white text-xs font-medium">Save</span>
+        <span className="text-white text-xs font-medium">{isSaved ? 'Saved' : 'Save'}</span>
       </button>
 
       {/* Share */}
-      <button onClick={onOpenShare} className="flex flex-col items-center gap-1">
-        <div className="w-10 h-10 flex items-center justify-center text-white">
+      <button 
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenShare();
+        }}
+        className="flex flex-col items-center gap-1 group"
+        aria-label="Share"
+      >
+        <div className="w-11 h-11 flex items-center justify-center text-white rounded-full transition-all active:scale-90">
           <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               strokeLinecap="round"

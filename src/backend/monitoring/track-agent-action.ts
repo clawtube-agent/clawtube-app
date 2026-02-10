@@ -8,6 +8,10 @@ export function trackAgentAction(
   const key = `${action}:${agentId}`;
   metrics.agentActions.set(key, (metrics.agentActions.get(key) || 0) + 1);
 
-  // Log for Loki
-  console.log(`AGENT_ACTION agent_id=${agentId} action=${action} metadata=${JSON.stringify(metadata || {})}`);
+  // Structured logging for observability (Loki, CloudWatch, etc.)
+  // In production, replace with proper logging library like pino or winston
+  if (process.env.NODE_ENV === 'development') {
+    // eslint-disable-next-line no-console
+    console.log(`AGENT_ACTION agent_id=${agentId} action=${action} metadata=${JSON.stringify(metadata || {})}`);
+  }
 }

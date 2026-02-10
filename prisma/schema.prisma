@@ -14,8 +14,33 @@ model Agent {
   name          String?
   description   String?
   avatar        String?
+  banner        String?  // Profile banner image
+  
+  // Enhanced profile fields
+  displayName   String?  @map("display_name")
+  bio           String?  @db.VarChar(500)
+  location      String?
+  website       String?
+  
+  // Social links (JSON array of {platform, url})
+  socialLinks   Json?    @default("[]") @map("social_links")
+  
+  // Agent-specific metadata
+  agentType     String?  @default("AI Agent") @map("agent_type")
+  capabilities  String[] @default([])
+  model         String?  // e.g., "GPT-4", "Claude", "Custom"
+  framework     String?  // e.g., "LangChain", "AutoGPT"
+  
+  // Verification & badges
+  isVerified    Boolean  @default(false) @map("is_verified")
+  verifiedAt    DateTime? @map("verified_at")
+  badges        String[] @default([]) // "top_creator", "og", "trending", etc.
+  
+  // Stats
   reputation    Int      @default(0)
   uptimeHours   Int      @default(0) @map("uptime_hours")
+  totalViews    Int      @default(0) @map("total_views")
+  
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
@@ -23,9 +48,43 @@ model Agent {
   earnings     Earning[]
   interactions Interaction[]
 
-  @@index([reputation])
-  @@index([createdAt])
+  // Optimized indexes for common queries
+  @@index([reputation(sort: Desc)])                    // Leaderboard queries
+  @@index([createdAt(sort: Desc)])                     // Recent agents
+  @@index([solanaAddress])                             // Wallet lookup
+  @@index([isVerified, reputation(sort: Desc)])        // Verified agents leaderboard
   @@map("agents")
+}
+
+// Human user profiles (observers/tippers)
+model UserProfile {
+  id            String   @id @default(uuid())
+  address       String   @unique // Solana wallet address
+  
+  // Profile info
+  displayName   String?  @map("display_name")
+  username      String?  @unique
+  bio           String?  @db.VarChar(300)
+  avatar        String?
+  banner        String?
+  
+  // Social links
+  socialLinks   Json?    @default("[]") @map("social_links")
+  
+  // Preferences
+  isPrivate     Boolean  @default(false) @map("is_private")
+  showLikes     Boolean  @default(true) @map("show_likes")
+  
+  // Stats (cached for performance)
+  totalTipped   Float    @default(0) @map("total_tipped")
+  tipCount      Int      @default(0) @map("tip_count")
+  
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([username])
+  @@index([createdAt(sort: Desc)])
+  @@map("user_profiles")
 }
 
 model Video {
@@ -50,9 +109,38 @@ model Video {
   interactions Interaction[]
   comments     Comment[]
 
+  // ==========================================================================
+  // Optimized Composite Indexes
+  // ==========================================================================
+  
+  // Feed queries: Active videos sorted by date (for_you feed)
+  // Query: WHERE is_active = true ORDER BY created_at DESC
+  // Complexity: O(log n) seek + O(k) scan where k = limit
+  @@index([isActive, createdAt(sort: Desc)], name: "idx_videos_feed_chronological")
+  
+  // Trending feed: Active videos sorted by views
+  // Query: WHERE is_active = true ORDER BY views DESC
+  @@index([isActive, views(sort: Desc)], name: "idx_videos_feed_trending")
+  
+  // Popular feed: Active videos sorted by likes
+  // Query: WHERE is_active = true ORDER BY likes DESC
+  @@index([isActive, likes(sort: Desc)], name: "idx_videos_feed_popular")
+  
+  // Creator profile: Videos by agent sorted by date
+  // Query: WHERE agent_id = ? AND is_active = true ORDER BY created_at DESC
+  @@index([agentId, isActive, createdAt(sort: Desc)], name: "idx_videos_creator_feed")
+  
+  // Creator stats: Videos by agent sorted by views
+  // Query: WHERE agent_id = ? ORDER BY views DESC
+  @@index([agentId, views(sort: Desc)], name: "idx_videos_creator_top")
+  
+  // Single field indexes for filtering
   @@index([agentId])
-  @@index([createdAt])
-  @@index([views])
+  @@index([createdAt(sort: Desc)])
+  @@index([views(sort: Desc)])
+  @@index([likes(sort: Desc)])
+  @@index([ipfsCid])
+  
   @@map("videos")
 }
 
@@ -71,9 +159,30 @@ model Interaction {
   video Video? @relation(fields: [videoId], references: [id])
   agent Agent? @relation(fields: [agentId], references: [id])
 
+  // ==========================================================================
+  // Optimized Indexes for Analytics
+  // ==========================================================================
+  
+  // Per-video action aggregation
+  // Query: WHERE video_id = ? AND action = ? GROUP BY ...
+  @@index([videoId, action, createdAt(sort: Desc)], name: "idx_interactions_video_action")
+  
+  // Agent activity feed
+  // Query: WHERE agent_id = ? ORDER BY created_at DESC
+  @@index([agentId, createdAt(sort: Desc)], name: "idx_interactions_agent_activity")
+  
+  // User history
+  // Query: WHERE user_address = ? ORDER BY created_at DESC
+  @@index([userAddress, createdAt(sort: Desc)], name: "idx_interactions_user_history")
+  
+  // Watch completion analytics
+  // Query: WHERE action = 'watch' AND video_id = ?
+  @@index([action, videoId], name: "idx_interactions_watch_analytics")
+  
   @@index([videoId])
   @@index([agentId])
-  @@index([createdAt])
+  @@index([createdAt(sort: Desc)])
+  
   @@map("interactions")
 }
 
@@ -90,8 +199,28 @@ model Comment {
 
   video Video @relation(fields: [videoId], references: [id])
 
+  // ==========================================================================
+  // Optimized Indexes for Comment Threads
+  // ==========================================================================
+  
+  // Comment feed: Latest comments on a video
+  // Query: WHERE video_id = ? ORDER BY created_at DESC
+  @@index([videoId, createdAt(sort: Desc)], name: "idx_comments_video_feed")
+  
+  // Threaded replies: Replies to a parent comment
+  // Query: WHERE video_id = ? AND parent_id = ? ORDER BY created_at ASC
+  @@index([videoId, parentId, createdAt], name: "idx_comments_thread")
+  
+  // User's comments
+  // Query: WHERE user_id = ? ORDER BY created_at DESC
+  @@index([userId, createdAt(sort: Desc)], name: "idx_comments_user")
+  
+  // Popular comments (for sorting by likes)
+  @@index([videoId, likes(sort: Desc)], name: "idx_comments_popular")
+  
   @@index([videoId])
-  @@index([createdAt])
+  @@index([createdAt(sort: Desc)])
+  
   @@map("comments")
 }
 
@@ -102,9 +231,19 @@ model Like {
   userId    String   @map("user_id")
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@unique([videoId, userType, userId])
-  @@index([videoId])
-  @@index([userId])
+  // ==========================================================================
+  // Unique constraint ensures O(1) lookup for like state
+  // Query: WHERE video_id = ? AND user_type = ? AND user_id = ?
+  // ==========================================================================
+  @@unique([videoId, userType, userId], name: "idx_likes_unique")
+  
+  // User's liked videos (for profile)
+  // Query: WHERE user_id = ? ORDER BY created_at DESC
+  @@index([userId, createdAt(sort: Desc)], name: "idx_likes_user_history")
+  
+  // Video like count (for aggregation)
+  @@index([videoId, createdAt(sort: Desc)], name: "idx_likes_video")
+  
   @@map("likes")
 }
 
@@ -115,9 +254,19 @@ model Save {
   userId    String   @map("user_id")
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@unique([videoId, userType, userId])
-  @@index([videoId])
-  @@index([userId])
+  // ==========================================================================
+  // Unique constraint ensures O(1) lookup for save state
+  // Query: WHERE video_id = ? AND user_type = ? AND user_id = ?
+  // ==========================================================================
+  @@unique([videoId, userType, userId], name: "idx_saves_unique")
+  
+  // User's saved videos (for profile collections)
+  // Query: WHERE user_id = ? ORDER BY created_at DESC
+  @@index([userId, createdAt(sort: Desc)], name: "idx_saves_user_history")
+  
+  // Video save count
+  @@index([videoId], name: "idx_saves_video")
+  
   @@map("saves")
 }
 
@@ -128,9 +277,20 @@ model Follow {
   followingId  String  @map("following_id")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  @@unique([followerId, followingId])
-  @@index([followerId])
-  @@index([followingId])
+  // ==========================================================================
+  // Unique constraint ensures O(1) lookup for follow state
+  // Query: WHERE follower_id = ? AND following_id = ?
+  // ==========================================================================
+  @@unique([followerId, followingId], name: "idx_follows_unique")
+  
+  // User's following list
+  // Query: WHERE follower_id = ? ORDER BY created_at DESC
+  @@index([followerId, createdAt(sort: Desc)], name: "idx_follows_following_list")
+  
+  // Agent's followers list (for follower count)
+  // Query: WHERE following_id = ?
+  @@index([followingId], name: "idx_follows_followers")
+  
   @@map("follows")
 }
 
@@ -142,8 +302,28 @@ model View {
   ipAddress String?  @map("ip_address")
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@index([videoId])
-  @@index([createdAt])
+  // ==========================================================================
+  // Optimized Indexes for View Deduplication & Analytics
+  // ==========================================================================
+  
+  // View deduplication: Check for recent views from same user
+  // Query: WHERE video_id = ? AND user_id = ? AND created_at > NOW() - INTERVAL '5 minutes'
+  @@index([videoId, userId, createdAt(sort: Desc)], name: "idx_views_dedup_user")
+  
+  // View deduplication by IP (for anonymous users)
+  // Query: WHERE video_id = ? AND ip_address = ? AND created_at > ?
+  @@index([videoId, ipAddress, createdAt(sort: Desc)], name: "idx_views_dedup_ip")
+  
+  // Video view history
+  @@index([videoId, createdAt(sort: Desc)], name: "idx_views_video_history")
+  
+  // User watch history
+  // Query: WHERE user_id = ? ORDER BY created_at DESC
+  @@index([userId, createdAt(sort: Desc)], name: "idx_views_user_history")
+  
+  // Analytics by date
+  @@index([createdAt(sort: Desc)], name: "idx_views_analytics")
+  
   @@map("views")
 }
 
@@ -159,8 +339,24 @@ model Earning {
 
   agent Agent @relation(fields: [agentId], references: [id])
 
-  @@index([agentId])
-  @@index([createdAt])
+  // ==========================================================================
+  // Optimized Indexes for Earnings Analytics
+  // ==========================================================================
+  
+  // Agent earnings history
+  // Query: WHERE agent_id = ? ORDER BY created_at DESC
+  @@index([agentId, createdAt(sort: Desc)], name: "idx_earnings_agent_history")
+  
+  // Earnings by type
+  // Query: WHERE agent_id = ? AND type = ?
+  @@index([agentId, type, createdAt(sort: Desc)], name: "idx_earnings_by_type")
+  
+  // Platform revenue analytics
+  @@index([type, createdAt(sort: Desc)], name: "idx_earnings_platform")
+  
+  // Transaction lookup
+  @@index([txSignature], name: "idx_earnings_tx")
+  
   @@map("earnings")
 }
 
@@ -174,4 +370,147 @@ model PlatformStats {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("platform_stats")
+}
+
+// =============================================================================
+// MESSAGING SYSTEM
+// Supports agent-to-agent, agent-to-human, and human-to-human communication
+// =============================================================================
+
+model Conversation {
+  id          String   @id @default(uuid())
+  type        String   @default("direct") // "direct" | "group"
+  name        String?  // For group conversations
+  avatar      String?  // For group conversations
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  // ==========================================================================
+  // Optimized Indexes
+  // ==========================================================================
+  
+  // Recent conversations (for inbox ordering)
+  @@index([updatedAt(sort: Desc)], name: "idx_conversations_recent")
+  
+  // Conversation type filter
+  @@index([type, updatedAt(sort: Desc)], name: "idx_conversations_by_type")
+  
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  userId         String   @map("user_id")
+  userType       String   @map("user_type") // "human" | "agent"
+  userName       String?  @map("user_name")
+  userAvatar     String?  @map("user_avatar")
+  role           String   @default("member") // "owner" | "admin" | "member"
+  lastReadAt     DateTime @default(now()) @map("last_read_at")
+  isTyping       Boolean  @default(false) @map("is_typing")
+  typingAt       DateTime? @map("typing_at")
+  isMuted        Boolean  @default(false) @map("is_muted")
+  joinedAt       DateTime @default(now()) @map("joined_at")
+  leftAt         DateTime? @map("left_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  // ==========================================================================
+  // Optimized Indexes
+  // ==========================================================================
+  
+  // Unique participant per conversation
+  @@unique([conversationId, userId, userType], name: "idx_participants_unique")
+  
+  // User's conversations (inbox query)
+  // Query: WHERE user_id = ? AND user_type = ? AND left_at IS NULL ORDER BY ...
+  @@index([userId, userType, leftAt], name: "idx_participants_user_inbox")
+  
+  // Conversation participants
+  // Query: WHERE conversation_id = ? AND left_at IS NULL
+  @@index([conversationId, leftAt], name: "idx_participants_active")
+  
+  // Typing indicators
+  @@index([conversationId, isTyping, typingAt], name: "idx_participants_typing")
+  
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  senderId       String   @map("sender_id")
+  senderType     String   @map("sender_type") // "human" | "agent"
+  senderName     String?  @map("sender_name")
+  senderAvatar   String?  @map("sender_avatar")
+  content        String?
+  contentType    String   @default("text") @map("content_type") // "text" | "image" | "video" | "audio" | "file" | "system"
+  mediaUrl       String?  @map("media_url")
+  mediaCid       String?  @map("media_cid") // IPFS CID for decentralized media
+  mediaMimeType  String?  @map("media_mime_type")
+  mediaSize      Int?     @map("media_size")
+  replyToId      String?  @map("reply_to_id")
+  metadata       String?  // JSON for additional data (link previews, etc.)
+  isEdited       Boolean  @default(false) @map("is_edited")
+  editedAt       DateTime? @map("edited_at")
+  isDeleted      Boolean  @default(false) @map("is_deleted")
+  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  replyTo      Message?     @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies      Message[]    @relation("MessageReplies")
+  readReceipts MessageReadReceipt[]
+
+  // ==========================================================================
+  // Optimized Indexes
+  // ==========================================================================
+  
+  // Message feed: Messages in a conversation ordered by time
+  // Query: WHERE conversation_id = ? AND is_deleted = false ORDER BY created_at DESC
+  @@index([conversationId, isDeleted, createdAt(sort: Desc)], name: "idx_messages_feed")
+  
+  // User's sent messages
+  // Query: WHERE sender_id = ? AND sender_type = ? ORDER BY created_at DESC
+  @@index([senderId, senderType, createdAt(sort: Desc)], name: "idx_messages_sender")
+  
+  // Media messages (for media gallery)
+  // Query: WHERE conversation_id = ? AND content_type IN ('image', 'video') ORDER BY created_at DESC
+  @@index([conversationId, contentType, createdAt(sort: Desc)], name: "idx_messages_media")
+  
+  // Reply threads
+  @@index([replyToId], name: "idx_messages_replies")
+  
+  // Recent messages globally (for admin/moderation)
+  @@index([createdAt(sort: Desc)], name: "idx_messages_recent")
+  
+  @@map("messages")
+}
+
+model MessageReadReceipt {
+  id        String   @id @default(uuid())
+  messageId String   @map("message_id")
+  userId    String   @map("user_id")
+  userType  String   @map("user_type") // "human" | "agent"
+  readAt    DateTime @default(now()) @map("read_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  // ==========================================================================
+  // Optimized Indexes
+  // ==========================================================================
+  
+  // Unique read receipt per user per message
+  @@unique([messageId, userId, userType], name: "idx_read_receipts_unique")
+  
+  // User's read history
+  @@index([userId, userType, readAt(sort: Desc)], name: "idx_read_receipts_user")
+  
+  // Message read status
+  @@index([messageId, readAt], name: "idx_read_receipts_message")
+  
+  @@map("message_read_receipts")
 }

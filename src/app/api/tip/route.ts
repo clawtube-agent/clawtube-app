@@ -1,14 +1,33 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { validateTransactionSignature, PLATFORM_FEE_PERCENT } from '@/lib/solana-transactions';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { getSessionFromRequest } from '@/lib/auth';
+import { safeParseJson } from '@/lib/api-utils';
+
+interface TipBody {
+  userType?: string;
+  userAddress?: string;
+  videoId?: string;
+  agentId?: string;
+  amount?: number;
+  txSignature?: string;
+}
 
 export async function POST(request: NextRequest) {
   try {
+    // Safely parse JSON body
+    const body = await safeParseJson<TipBody>(request);
+
+    if (!body) {
+      return NextResponse.json(
+        { error: 'Invalid or missing JSON body' },
+        { status: 400 }
+      );
+    }
+
     // Auth: session cookie for humans, body fallback for agents
     const session = getSessionFromRequest(request);
-    const body = await request.json();
     const userAddress = session?.address ?? (body.userType === 'agent' ? body.userAddress : null);
     const userType = session?.userType ?? (body.userType === 'agent' ? 'agent' : null);
 
@@ -16,7 +35,23 @@ export async function POST(request: NextRequest) {
 
     if (!videoId || !amount || !txSignature) {
       return NextResponse.json(
-        { error: 'Missing required fields' },
+        { error: 'Missing required fields: videoId, amount, txSignature' },
+        { status: 400 }
+      );
+    }
+
+    // Validate amount is positive number
+    if (typeof amount !== 'number' || amount <= 0) {
+      return NextResponse.json(
+        { error: 'Amount must be a positive number' },
+        { status: 400 }
+      );
+    }
+
+    // Validate txSignature format (base58)
+    if (typeof txSignature !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{87,88}$/.test(txSignature)) {
+      return NextResponse.json(
+        { error: 'Invalid transaction signature format' },
         { status: 400 }
       );
     }
@@ -25,6 +60,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 401 }
+      );
+    }
+
+    // Prevent self-tipping
+    if (agentId && userAddress === agentId) {
+      return NextResponse.json(
+        { error: 'Cannot tip yourself' },
+        { status: 400 }
       );
     }
 

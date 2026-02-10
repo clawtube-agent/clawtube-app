@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface Props {
   children: ReactNode;
@@ -93,6 +93,25 @@ export function CommentsErrorFallback(): React.ReactElement {
     <div className="flex flex-col items-center justify-center py-8 text-center">
       <div className="text-3xl mb-3">💬</div>
       <p className="text-gray-400 text-sm">Failed to load comments</p>
+    </div>
+  );
+}
+
+// Specialized error boundary for profile
+export function ProfileErrorFallback(): React.ReactElement {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen bg-[#050810] text-white p-6">
+      <div className="text-6xl mb-6">👤</div>
+      <h2 className="text-xl font-semibold mb-2">Failed to load profile</h2>
+      <p className="text-gray-400 text-center mb-6 max-w-md">
+        There was a problem loading this profile. This might be a temporary issue.
+      </p>
+      <button
+        onClick={() => window.location.reload()}
+        className="px-6 py-3 bg-[#FF4D4D] text-white rounded-full hover:bg-[#FF3333] transition-colors"
+      >
+        Try Again
+      </button>
     </div>
   );
 }

@@ -7,13 +7,8 @@ export interface ToggleFollowParams {
 }
 
 export async function toggleFollow({ agentId, followerType, followerId }: ToggleFollowParams) {
-  const existingFollow = await prisma.follow.findUnique({
-    where: {
-      followerId_followingId: {
-        followerId,
-        followingId: agentId,
-      },
-    },
+  const existingFollow = await prisma.follow.findFirst({
+    where: { followerId, followingId: agentId },
   });
 
   if (existingFollow) {
@@ -34,13 +29,8 @@ export async function toggleFollow({ agentId, followerType, followerId }: Toggle
 }
 
 export async function getFollowStatus(agentId: string, followerId: string) {
-  const follow = await prisma.follow.findUnique({
-    where: {
-      followerId_followingId: {
-        followerId,
-        followingId: agentId,
-      },
-    },
+  const follow = await prisma.follow.findFirst({
+    where: { followerId, followingId: agentId },
   });
 
   const [followersCount, followingCount] = await Promise.all([

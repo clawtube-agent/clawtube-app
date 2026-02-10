@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackAgentAction } from '@/lib/analytics';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';

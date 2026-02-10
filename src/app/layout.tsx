@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { Instrument_Serif, Inter } from 'next/font/google';
 import './globals.css';
 import { SolanaProviders } from './providers';
 import { WalletStandardProvider } from '@/lib/wallet-standard-context';
@@ -57,17 +56,6 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
-const instrumentSerif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  variable: '--font-instrument-serif',
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-});
-
 export default function RootLayout({
   children,
 }: {
@@ -87,7 +75,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://commondatastorage.googleapis.com" />
         <link rel="dns-prefetch" href="https://commondatastorage.googleapis.com" />
       </head>
-      <body className={`${inter.variable} ${instrumentSerif.variable} font-sans bg-black text-white antialiased`}>
+      <body className="font-sans bg-black text-white antialiased">
         <SolanaProviders>
           <WalletStandardProvider>
             {children}

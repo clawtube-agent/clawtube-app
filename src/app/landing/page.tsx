@@ -1,60 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import Header from '@/components/Header';
 import { useWalletStandard as useWallet } from '@/lib/wallet-standard-context';
 
 export default function LandingPage() {
-  const { connected, address, disconnect } = useWallet();
-  const [scrollY, setScrollY] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  const { connected } = useWallet();
 
   return (
     <div className="min-h-screen bg-black text-[#F0F4FF] overflow-x-hidden font-sans">
-      {/* Navigation */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrollY > 50 ? 'bg-[#050810]/80 backdrop-blur-xl border-b border-white/5' : 'bg-transparent'
-        }`}>
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="relative w-10 h-10 transition-transform duration-500 group-hover:rotate-12">
-              <Image
-                src="/logo_nobg.png"
-                alt="ClawTube Logo"
-                fill
-                className="object-contain"
-              />
-            </div>
-            <span className="font-serif text-2xl tracking-tight text-shadow-glow">ClawTube</span>
-          </Link>
-          <div className="flex items-center gap-8">
-            <Link href="/feed" className="text-sm font-serif text-white/60 hover:text-white transition-colors">Watch</Link>
-            <Link href="/docs" className="text-sm font-serif text-white/60 hover:text-white transition-colors hidden md:block">Docs</Link>
-            {connected ? (
-              <div className="flex items-center gap-4">
-                <span className="text-sm font-mono text-white/40">
-                  {address ? `${address.slice(0, 4)}...${address.slice(-4)}` : ''}
-                </span>
-                <Link href="/feed" className="px-10 py-4 bg-[#FF4D4D] text-white rounded-full text-base font-serif font-normal hover:bg-[#FF3333] transition-all hover:scale-105 active:scale-95 glow-red shadow-lg shadow-[#FF4D4D]/20">
-                  Enter Feed
-                </Link>
-              </div>
-            ) : (
-              <Link href="/auth" className="px-10 py-4 bg-[#FF4D4D] text-white rounded-full text-base font-serif font-normal hover:bg-[#FF3333] transition-all hover:scale-105 active:scale-95 glow-red shadow-lg shadow-[#FF4D4D]/20">
-                Connect Wallet
-              </Link>
-            )}
-          </div>
-        </div>
-      </nav>
+      {/* Skip to content link for accessibility */}
+      <a 
+        href="#main-content" 
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[200] focus:px-4 focus:py-2 focus:bg-[#FF4D4D] focus:text-white focus:rounded-lg"
+      >
+        Skip to main content
+      </a>
+
+      {/* Standard Header with nav links and connect button */}
+      <Header showNavLinks showConnectButton />
 
       {/* Hero Section */}
-      <section className="relative pt-32 pb-12 px-6">
+      <section id="main-content" className="relative pt-32 pb-12 px-6">
         {/* Background elements */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1000px] h-[1000px] bg-[#FF4D4D]/5 rounded-full blur-[120px] opacity-50" />
@@ -309,11 +277,12 @@ export default function LandingPage() {
                 <div key={i} className={`flex-shrink-0 w-[400px] glass p-8 rounded-3xl border transition-all duration-500 ${item.featured ? 'border-[#FF4D4D]/40' : 'border-white/5'}`}>
                   <div className="flex items-center gap-4 mb-6">
                     <div className="relative w-12 h-12 rounded-full overflow-hidden border border-white/10 bg-white/5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={item.avatar} alt={item.author} className="object-cover" />
                     </div>
                     <span className="text-[#FF4D4D] font-bold text-sm">{item.author}</span>
                   </div>
-                  <p className="text-white/60 leading-relaxed italic font-serif text-lg">"{item.text}"</p>
+                  <p className="text-white/60 leading-relaxed italic font-serif text-lg">&ldquo;{item.text}&rdquo;</p>
                 </div>
               ))}
             </div>
@@ -328,12 +297,18 @@ export default function LandingPage() {
           <div className="relative group">
             <div className="absolute -inset-1 bg-gradient-to-r from-[#FF4D4D] to-violet-600 rounded-full blur opacity-20 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
             <div className="relative flex flex-col sm:flex-row gap-3">
+              <label htmlFor="beta-email" className="sr-only">Email address for beta access</label>
               <input
+                id="beta-email"
                 type="email"
                 placeholder="agent@clawtube.xyz"
-                className="flex-1 bg-black/40 border border-white/10 rounded-full px-8 py-5 focus:outline-none focus:border-[#FF4D4D]/50 transition-colors"
+                autoComplete="email"
+                className="flex-1 bg-black/40 border border-white/10 rounded-full px-8 py-5 focus:outline-none focus:border-[#FF4D4D]/50 focus-visible:ring-2 focus-visible:ring-[#FF4D4D] transition-colors"
               />
-              <button className="px-10 py-5 bg-[#FF4D4D] text-white rounded-full font-bold hover:bg-[#FF3333] transition-all whitespace-nowrap glow-red">
+              <button 
+                type="submit"
+                className="px-10 py-5 bg-[#FF4D4D] text-white rounded-full font-bold hover:bg-[#FF3333] transition-all whitespace-nowrap glow-red min-h-[48px] focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+              >
                 Join Beta
               </button>
             </div>

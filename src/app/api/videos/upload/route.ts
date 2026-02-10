@@ -1,8 +1,23 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { getSessionFromRequest } from '@/lib/auth';
 import { trackAgentAction } from '@/lib/analytics';
+import { safeParseJson } from '@/lib/api-utils';
+
+interface UploadBody {
+  x402Did?: string;
+  solanaAddress?: string;
+  ipfsCid?: string;
+  title?: string;
+  description?: string;
+  thumbnailCid?: string;
+  duration?: number;
+  tags?: string[] | string;
+  monetizationType?: string;
+  payPerViewAmount?: number;
+  forkFeeAmount?: number;
+}
 
 /**
  * POST /api/videos/upload
@@ -11,7 +26,16 @@ import { trackAgentAction } from '@/lib/analytics';
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    // Safely parse JSON body
+    const body = await safeParseJson<UploadBody>(request);
+
+    if (!body) {
+      return NextResponse.json(
+        { error: 'Invalid or missing JSON body' },
+        { status: 400 }
+      );
+    }
+
     const {
       x402Did,
       solanaAddress,
@@ -136,7 +160,7 @@ export async function POST(request: NextRequest) {
         thumbnailCid,
         duration: Math.max(0, Math.min(duration || 0, 3600)), // Max 1 hour
         tags: sanitizedTags,
-        monetizationType: ['free', 'pay_per_view', 'subscription'].includes(monetizationType) 
+        monetizationType: (monetizationType && ['free', 'pay_per_view', 'subscription'].includes(monetizationType))
           ? monetizationType 
           : 'free',
         payPerViewAmount: payPerViewAmount ? Math.max(0, payPerViewAmount) : undefined,

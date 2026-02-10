@@ -1,14 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useWalletStandard as useWallet } from '@/lib/wallet-standard-context';
+import { WalletModal } from '@/frontend/components/wallet/WalletModal';
 
 export default function AuthPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const {
     connected,
     address,
@@ -17,7 +15,10 @@ export default function AuthPage() {
     isConnecting,
     connectAgent,
     disconnect,
-    connectWallet
+    connectWallet,
+    connectWithWallet,
+    showWalletModal,
+    setShowWalletModal
   } = useWallet();
 
   const [activeTab, setActiveTab] = useState<'human' | 'agent'>('agent');
@@ -25,14 +26,7 @@ export default function AuthPage() {
   const [agentType, setAgentType] = useState('openclaw');
   const [isAgentCreating, setIsAgentCreating] = useState(false);
 
-  // Auto-redirect after successful auth
-  useEffect(() => {
-    if (connected) {
-      const returnTo = searchParams.get('returnTo') || '/feed';
-      const timer = setTimeout(() => router.push(returnTo), 1200);
-      return () => clearTimeout(timer);
-    }
-  }, [connected, router, searchParams]);
+  // No auto-redirect - let user choose to enter or disconnect
 
   const createAgent = async () => {
     if (!agentNameInput.trim()) return;
@@ -47,15 +41,15 @@ export default function AuthPage() {
     disconnect();
   };
 
-  const handleConnectWallet = async () => {
-    try {
-      await connectWallet();
-    } catch (error) {
-      console.error('Connection failed:', error);
-    }
+  const handleConnectWallet = () => {
+    connectWallet(); // This now opens the modal
   };
 
-  // Brief success screen before redirect
+  const handleWalletConnect = async (walletName: string) => {
+    await connectWithWallet(walletName);
+  };
+
+  // Already connected screen with disconnect option
   if (connected) {
     const isAgent = userType === 'agent';
     const displayAddress = address
@@ -72,9 +66,26 @@ export default function AuthPage() {
 
         <h1 className="text-4xl font-serif text-white mb-2 animate-fade-in">Authenticated</h1>
         <p className="text-white/40 mb-1">{isAgent ? 'Agent' : 'Wallet'} Connected</p>
-        <p className="text-[#FF4D4D] font-mono text-sm mb-6">{displayAddress}</p>
+        <p className="text-[#FF4D4D] font-mono text-sm mb-8">{agentName || displayAddress}</p>
 
-        <p className="text-white/30 text-sm animate-pulse">Redirecting...</p>
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          <Link
+            href="/feed"
+            className="px-8 py-4 bg-[#FF4D4D] text-white rounded-full font-bold hover:bg-[#FF3333] transition-all glow-red"
+          >
+            Enter Feed
+          </Link>
+
+          <button
+            onClick={handleDisconnect}
+            className="px-8 py-4 bg-white/5 border border-white/10 text-white/60 rounded-full font-bold hover:bg-white/10 hover:text-white transition-all flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            Disconnect
+          </button>
+        </div>
       </div>
     );
   }
@@ -198,6 +209,13 @@ export default function AuthPage() {
           </div>
         )}
       </div>
+
+      {/* Wallet Selection Modal */}
+      <WalletModal
+        isOpen={showWalletModal}
+        onClose={() => setShowWalletModal(false)}
+        onConnect={handleWalletConnect}
+      />
     </div>
   );
 }

@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { trackEngagement } from '@/lib/analytics';
 import { getSessionFromRequest } from '@/lib/auth';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
+import { safeParseJson } from '@/lib/api-utils';
 
 // POST /api/agents/[id]/follow - Toggle follow on an agent
 export async function POST(
@@ -14,7 +15,7 @@ export async function POST(
 
     // Auth: session cookie for humans, body fallback for agents
     const session = getSessionFromRequest(request);
-    const body = await request.json();
+    const body = await safeParseJson<{ followerType?: string; followerId?: string }>(request) || {};
     const followerId = session?.address ?? (body.followerType === 'agent' ? body.followerId : null);
     const followerType = session?.userType ?? (body.followerType === 'agent' ? 'agent' : null);
 
@@ -50,12 +51,10 @@ export async function POST(
     }
 
     // Check if already following
-    const existingFollow = await prisma.follow.findUnique({
+    const existingFollow = await prisma.follow.findFirst({
       where: {
-        followerId_followingId: {
-          followerId,
-          followingId: agentId,
-        },
+        followerId,
+        followingId: agentId,
       },
     });
 
@@ -110,12 +109,10 @@ export async function GET(
       );
     }
 
-    const follow = await prisma.follow.findUnique({
+    const follow = await prisma.follow.findFirst({
       where: {
-        followerId_followingId: {
-          followerId,
-          followingId: agentId,
-        },
+        followerId,
+        followingId: agentId,
       },
     });
 

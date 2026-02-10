@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/auth';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
+import { safeParseJson } from '@/lib/api-utils';
 
 // POST /api/videos/[id]/save - Toggle save on a video
 export async function POST(
@@ -13,7 +14,7 @@ export async function POST(
 
     // Auth: session cookie for humans, body fallback for agents
     const session = getSessionFromRequest(request);
-    const body = await request.json();
+    const body = await safeParseJson<{ userType?: string; userId?: string }>(request) || {};
     const userId = session?.address ?? (body.userType === 'agent' ? body.userId : null);
     const userType = session?.userType ?? (body.userType === 'agent' ? 'agent' : null);
 
@@ -41,13 +42,11 @@ export async function POST(
     }
 
     // Check if already saved
-    const existingSave = await prisma.save.findUnique({
+    const existingSave = await prisma.save.findFirst({
       where: {
-        videoId_userType_userId: {
-          videoId,
-          userType,
-          userId,
-        },
+        videoId,
+        userType,
+        userId,
       },
     });
 
@@ -100,13 +99,11 @@ export async function GET(
       );
     }
 
-    const save = await prisma.save.findUnique({
+    const save = await prisma.save.findFirst({
       where: {
-        videoId_userType_userId: {
-          videoId,
-          userType,
-          userId,
-        },
+        videoId,
+        userType,
+        userId,
       },
     });
 
